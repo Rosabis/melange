@@ -2,6 +2,7 @@ package io.github.usernameak.brewemulator;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.os.Build;
 import android.view.ContextThemeWrapper;
 import android.view.MotionEvent;
 import android.view.View;
@@ -33,6 +34,9 @@ public class EmulatorKeypad {
     @SuppressLint("ClickableViewAccessibility")
     public static ViewGroup buildKeypad(Context ctx, final IKeypadHandler handler) {
         TableLayout tl = new TableLayout(ctx);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+            tl.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        }
         tl.setStretchAllColumns(true);
         for(int row = 0; row < KEYPAD_LABELS.length; row++) {
             TableRow tr = new TableRow(ctx);
