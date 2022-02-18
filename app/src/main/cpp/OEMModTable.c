@@ -1085,8 +1085,8 @@ const AEEStaticClass ***OEMMod_GetStaticClassLists(void)
       gascICipherWrapper,
       gascICipherFactory,
 #endif
-      // gascIWebUtil,
-      // gascIWebOpts,
+      gascIWebUtil,
+      //gascIWebOpts,
 #if defined(FEATURE_BREW_SECURITY)
       gascIHashCTX,
       gascIHash,
