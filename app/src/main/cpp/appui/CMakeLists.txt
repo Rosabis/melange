@@ -4,6 +4,8 @@ project(AppUI)
 
 set(APPUI_SOURCES
         AppUI.c
+        Menu.c
+        Menu.h
 )
 
 if (APPUI_BUILD_STATIC_MODULE)

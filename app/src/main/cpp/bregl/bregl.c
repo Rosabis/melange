@@ -553,15 +553,15 @@ OBJECT(CGLES10) {
 };
 
 static uint32 CGLES10_AddRef(IGLES10 *po) {
-    return IEGL10_AddRef(po);
+    return IEGL10_AddRef(((CGLES10 *)po)->m_pQEGL);
 }
 
 static uint32 CGLES10_Release(IGLES10 *po) {
-    return IEGL10_Release(po);
+    return IEGL10_Release(((CGLES10 *)po)->m_pQEGL);
 }
 
 static int CGLES10_QueryInterface(IGLES10 *po, AEEIID cls, void **ppo) {
-    return IEGL10_QueryInterface(po, cls, ppo);
+    return IEGL10_QueryInterface(((CGLES10 *)po)->m_pQEGL, cls, ppo);
 }
 
 int CGLES10_AlphaFunc(IGLES10 *pMe, AEEGLenum func, AEEGLclampf ref) {

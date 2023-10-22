@@ -38,6 +38,8 @@ static int OEMBitmapDev_New(IShell * piShell, AEECLSID cls, void **ppif);
 static int OEMBitmapDevChild_New(IShell * piShell, AEECLSID cls, void **ppif);
 static int OEMSysFont_New(IShell * piShell, AEECLSID cls, void **ppif);
 
+int CFontJP_New(IShell *ps, AEECLSID ClsId, void **ppObj);
+
 const AEEStaticClass gOEMDisplayDevClasses[] = {
         {AEECLSID_DEVBITMAP1,      ASCF_UPGRADE, PL_SYSTEM,  0, OEMBitmapDev_New},
         // {AEECLSID_DEVBITMAP2,      ASCF_UPGRADE, PL_SYSTEM,  0, OEMBitmapDev_New},

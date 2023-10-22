@@ -1,4 +1,5 @@
 #include <AEE_OEM.h>
+#include <OEMHeap.h>
 #include "AEEFont.h"
 #include "AEEDisp.h"
 #include "AEEStdLib.h"
@@ -32,18 +33,25 @@ static const AEEVTBL(IFont) gKanjiFontFuncs =
 
 typedef struct CFont {
     const AEEVTBL(IFont) *pvt;
+    uint32 m_nRefs;
     IDIB *fontBmp;
 } CFont;
 
-CFont gKanjiFont = {&gKanjiFontFuncs, NULL};
-
 static uint32 CFontJP_AddRef(IFont *pme) {
-    return 1;
+    CFont *pMe = (CFont *) pme;
+
+    return (++(pMe->m_nRefs));
 }
 
-
-static uint32 CFontJP_Release(IFont *pme) {
-    return 0;
+static uint32 CFontJP_Release(IFont *po) {
+    CFont *pMe = (CFont *) po;
+    if (pMe->m_nRefs) {
+        if (--pMe->m_nRefs == 0) {
+            if (pMe->fontBmp) IDIB_Release(pMe->fontBmp);
+            sys_free(po);
+        }
+    }
+    return pMe->m_nRefs;
 }
 
 static int CFontJP_QueryInterface(IFont *pMe, AEECLSID id, void **pvtbl) {
@@ -264,3 +272,21 @@ CFontJP_MeasureText(IFont *pMe, const AECHAR *pcText, int nChars, int nMaxWidth,
     return SUCCESS;
 }
 
+int CFontJP_New(IShell *ps, AEECLSID ClsId, void **ppObj) {
+    CFont *pNew;
+
+    *ppObj = NULL;
+
+    pNew = (CFont *) AEE_NewClassEx(
+            (IBaseVtbl *) &gKanjiFontFuncs,
+            sizeof(CFont), TRUE);
+    if (!pNew) {
+        return ENOMEMORY;
+    } else {
+        pNew->m_nRefs = 1;
+        pNew->fontBmp = NULL;
+
+        *ppObj = pNew;
+        return AEE_SUCCESS;
+    }
+}

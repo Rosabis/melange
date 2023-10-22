@@ -119,32 +119,99 @@ int CKDDIUnknownClass_01046DA0_New(IShell *ps, AEECLSID ClsId, void **ppObj) {
 
 // === //
 
-#define AEECLSID_KDDI_FONT 0x010211AF
-#define AEECLSID_KDDI_FONT1 0x01029313
-#define AEECLSID_KDDI_FONT2 0x0101270E
+typedef struct IKDDIUnknownClass_0106E415 IKDDIUnknownClass_0106E415;
+
+AEEINTERFACE(IKDDIUnknownClass_0106E415) {
+    INHERIT_IQueryInterface (IKDDIUnknownClass_0106E415);
+
+    int (*UnknownMethod0C)(IKDDIUnknownClass_0106E415 *, uint32 a, uint32 b, uint32 c);
+};
+
+OBJECT(CKDDIUnknownClass_0106E415) {
+    AEEVTBL(IKDDIUnknownClass_0106E415) *pvt;
+    uint32 m_nRefs;
+};
+
+static uint32 CKDDIUnknownClass_0106E415_AddRef(IKDDIUnknownClass_0106E415 *po) {
+    CKDDIUnknownClass_0106E415 *pMe = (CKDDIUnknownClass_0106E415 *) po;
+
+    return (++(pMe->m_nRefs));
+}
+
+static uint32 CKDDIUnknownClass_0106E415_Release(IKDDIUnknownClass_0106E415 *po) {
+    CKDDIUnknownClass_0106E415 *pMe = (CKDDIUnknownClass_0106E415 *) po;
+    if (pMe->m_nRefs) {
+        if (--pMe->m_nRefs == 0) {
+            sys_free(po);
+        }
+    }
+    return pMe->m_nRefs;
+}
 
 
-static int CKDDIFont_New(IShell * piShell, AEECLSID cls, void **ppif) {
-    typedef struct CFont CFont;
-    extern CFont gKanjiFont;
+static int
+CKDDIUnknownClass_0106E415_QueryInterface(IKDDIUnknownClass_0106E415 *po, AEEIID cls, void **ppo) {
     switch (cls) {
-        case AEECLSID_KDDI_FONT:
-        case AEECLSID_KDDI_FONT1:
-        case AEECLSID_KDDI_FONT2:
-            *ppif = &gKanjiFont;
+        case AEECLSID_QUERYINTERFACE:
+        case 0x0106E415:
+            *ppo = (void *) po;
+            CKDDIUnknownClass_0106E415_AddRef(po);
             return SUCCESS;
         default:
+            *ppo = NULL;
             return ECLASSNOTSUPPORT;
     }
 }
 
+int CKDDIUnknownClass_0106E415_UnknownMethod0C(IKDDIUnknownClass_0106E415 *self, uint32 a, uint32 b, uint32 c) {
+    return 0;
+}
+
+static const VTBL(IKDDIUnknownClass_0106E415) gsCKDDIUnknownClass_0106E415Funcs = {
+        CKDDIUnknownClass_0106E415_AddRef,
+        CKDDIUnknownClass_0106E415_Release,
+        CKDDIUnknownClass_0106E415_QueryInterface,
+        CKDDIUnknownClass_0106E415_UnknownMethod0C,
+};
+
+int CKDDIUnknownClass_0106E415_New(IShell *ps, AEECLSID ClsId, void **ppObj) {
+    CKDDIUnknownClass_0106E415 *pNew;
+
+    *ppObj = NULL;
+
+    if (ClsId == 0x0106E415) {
+        pNew = (CKDDIUnknownClass_0106E415 *) AEE_NewClassEx(
+                (IBaseVtbl *) &gsCKDDIUnknownClass_0106E415Funcs,
+                sizeof(CKDDIUnknownClass_0106E415), TRUE);
+        if (!pNew) {
+            return ENOMEMORY;
+        } else {
+            pNew->m_nRefs = 1;
+
+            *ppObj = pNew;
+            return AEE_SUCCESS;
+        }
+    }
+
+    return EUNSUPPORTED;
+}
+
+// === //
+
+#define AEECLSID_KDDI_FONT 0x010211AF
+#define AEECLSID_KDDI_FONT1 0x01029313
+#define AEECLSID_KDDI_FONT2 0x0101270E
+
+int CFontJP_New(IShell *ps, AEECLSID ClsId, void **ppObj);
+
 // === //
 
 const AEEStaticClass gAEEKDDIClasses[] = {
-        {AEECLSID_KDDI_FONT, ASCF_UPGRADE, 0, NULL, CKDDIFont_New},
-        {AEECLSID_KDDI_FONT1, ASCF_UPGRADE, 0, NULL, CKDDIFont_New},
-        {AEECLSID_KDDI_FONT2, ASCF_UPGRADE, 0, NULL, CKDDIFont_New},
+        {AEECLSID_KDDI_FONT, ASCF_UPGRADE, 0, NULL, CFontJP_New},
+        {AEECLSID_KDDI_FONT1, ASCF_UPGRADE, 0, NULL, CFontJP_New},
+        {AEECLSID_KDDI_FONT2, ASCF_UPGRADE, 0, NULL, CFontJP_New},
         {0x01046DA0, ASCF_UPGRADE, 0, NULL, CKDDIUnknownClass_01046DA0_New},
+        {0x0106E415, ASCF_UPGRADE, 0, NULL, CKDDIUnknownClass_0106E415_New},
         {0, 0, 0, NULL, NULL}
 };
 

@@ -132,11 +132,17 @@ add_library(brewemu SHARED
         bre2/breThreadHooks.c
         bre2/breHooks.h
         bre2/breHooks.c
+        bre2/breJni.h
+        bre2/breJni.c
+        bre2/breInput.h
+        bre2/breInput.c
 
-        brekddi/brekddi.c
+        brehid/brehid.c
 
-        brefont/brefont_jp.c
-        brefont/msx_kanji.h
+        brekddi/brekddi.
+        brekddi/brekddi_constants.h
+        brekddi/brefont_jp.c
+        brekddi/msx_kanji.h
 
         AEEAppGen.c
         AEEModGen.c

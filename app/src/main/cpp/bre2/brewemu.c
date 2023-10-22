@@ -20,6 +20,7 @@
 #include <stdlib.h>
 
 const char *gExternalFilesDir = NULL;
+extern JavaVM *gJVM;
 
 static void mkdirs(const char *dir) {
     char tmp[PATH_MAX];
@@ -94,6 +95,8 @@ void breMainTerminate();
 JNIEXPORT void JNICALL
 Java_io_github_usernameak_brewemulator_MainActivity_brewEmuJNIStartup(JNIEnv *env, jobject thiz) {
     breSetupHooks();
+
+    (*env)->GetJavaVM(env, &gJVM);
 
     acquireExternalFilesDir(env, thiz);
 
@@ -224,34 +227,6 @@ AVKType translateKeycode(jint keyCode) {
     }
 
     return avk;
-}
-
-JNIEXPORT jboolean JNICALL
-Java_io_github_usernameak_brewemulator_MainActivity_brewEmuKeyUp(JNIEnv *env, jobject thiz, jint avk) {
-    /*AVKType avk = translateKeycode(keyCode);*/
-    if(avk == AVK_UNDEFINED) {
-        return false;
-    }
-    if(avk == AVK_LAST + 1) {
-        return true;
-    }
-    AEE_KeyRelease(avk);
-    return true;
-}
-
-JNIEXPORT jboolean JNICALL
-Java_io_github_usernameak_brewemulator_MainActivity_brewEmuKeyDown(JNIEnv *env, jobject thiz, jint avk) {
-    /*AVKType avk = translateKeycode(keyCode);*/
-    if(avk == AVK_UNDEFINED) {
-        return false;
-    }
-    if(avk == AVK_LAST + 1) {
-        breScreenshot();
-        return true;
-    }
-    AEE_Key(avk);
-    AEE_KeyPress(avk);
-    return true;
 }
 
 JNIEXPORT void JNICALL

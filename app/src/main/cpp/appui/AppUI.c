@@ -1,459 +1,26 @@
 #include <AEEModGen.h>
 #include <AEEAppGen.h>
+#include <AEEHeap.h>
 #include <AEEFile.h>
 #include <AEEStdLib.h>
+#include <AEEAppletCtl.h>
 
-typedef struct CMenu CMenu;
-typedef struct CMenuEntryGroup CMenuEntryGroup;
-typedef struct CMenuEntry CMenuEntry;
-typedef struct CMenuManager CMenuManager;
-
-struct CMenuEntry {
-    const AECHAR *label;
-
-    void (*callback)(CMenuEntry *entry, void *);
-
-    void (*releaseCallback)(CMenuEntry *entry, void *);
-
-    CMenu *(*submenuCallback)(CMenuEntry *entry, void *);
-
-    CMenuEntryGroup *parent;
-
-    IImage *icon;
-    boolean iconLoaded;
-    AEEImageInfo iconInfo;
-
-    void *userData;
-};
-
-static void CMenuEntry_Init(CMenuEntry *self, CMenuEntryGroup *parent, const AECHAR *label) {
-    self->label = WSTRDUP(label);
-    self->callback = NULL;
-    self->submenuCallback = NULL;
-    self->releaseCallback = NULL;
-    self->userData = NULL;
-    self->icon = NULL;
-    self->iconLoaded = FALSE;
-    self->parent = parent;
-}
-
-static void CMenuEntry_UpdateLabel(CMenuEntry *self, const AECHAR *label) {
-    FREE((void *) self->label);
-    self->label = WSTRDUP(label);
-}
-
-#if 0 // TODO: async icon loading needs to be fixed
-static void CMenuEntry_RetrieveIconInfo(void *pUser, IImage *icon, AEEImageInfo *info, int nErr) {
-    CMenuEntry *self = (CMenuEntry *) pUser;
-    if (nErr == SUCCESS) {
-        if (icon == self->icon) {
-            self->iconLoaded = TRUE;
-            self->iconInfo = *info;
-        }
-    } else {
-        if (icon == self->icon) {
-            if (self->icon) {
-                IImage_Release(icon);
-            }
-            self->icon = NULL;
-            self->iconLoaded = FALSE;
-        }
-    }
-}
-#endif
-
-static void CMenuEntry_SetIcon(CMenuEntry *self, IImage *icon) {
-    if (self->icon) {
-        IImage_Release(self->icon);
-    }
-    self->icon = NULL;
-    self->iconLoaded = FALSE;
-    if (icon) {
-        IImage_AddRef(icon);
-        self->icon = icon;
-        self->iconLoaded = TRUE;
-        IImage_GetInfo(self->icon, &self->iconInfo);
-        // IImage_Notify(icon, CMenuEntry_RetrieveIconInfo, self);
-    }
-}
-
-static void CMenuEntry_Free(CMenuEntry *self) {
-    if (self->releaseCallback) {
-        self->releaseCallback(self, self->userData);
-        self->releaseCallback = NULL;
-    }
-    FREE((void *) self->label);
-    self->submenuCallback = NULL;
-    self->callback = NULL;
-    self->userData = NULL;
-    self->label = NULL;
-    if (self->icon) {
-        IImage_Release(self->icon);
-        self->icon = NULL;
-    }
-    self->iconLoaded = FALSE;
-}
-
-struct CMenuEntryGroup {
-    const AECHAR *groupLabel;
-    uint32 numEntries;
-    uint32 capacity;
-    CMenuEntry **entries;
-    CMenu *parent;
-};
-
-static void CMenuEntryGroup_Init(CMenuEntryGroup *self, CMenu *parent) {
-    self->groupLabel = NULL;
-    self->entries = NULL;
-    self->numEntries = 0;
-    self->capacity = 0;
-    self->parent = parent;
-}
-
-static int CMenuEntryGroup_Sort_Compare(const void *a, const void *b) {
-    CMenuEntry *aa = *(CMenuEntry **)a;
-    CMenuEntry *bb = *(CMenuEntry **)b;
-
-    return WSTRICMP(aa->label, bb->label);
-}
-
-static void CMenuEntryGroup_Sort(CMenuEntryGroup *self) {
-    QSORT(self->entries, self->numEntries, sizeof(CMenuEntry *), CMenuEntryGroup_Sort_Compare);
-}
-
-static int
-CMenuEntryGroup_AddNewEntry(CMenuEntryGroup *self, const AECHAR *label, CMenuEntry **ppEntry) {
-    CMenuEntry *entry = MALLOC(sizeof(CMenuEntry));
-    if (entry == NULL) {
-        return ENOMEMORY;
-    }
-    CMenuEntry_Init(entry, self, label);
-
-    uint32 newNumEntries = self->numEntries + 1;
-    if (newNumEntries > self->capacity) {
-        uint32 newCapacity = self->capacity + (self->capacity >> 1u);
-        if (newCapacity <= self->capacity) newCapacity = self->capacity + 1;
-        CMenuEntry **newEntries = REALLOC(self->entries, newCapacity * sizeof(CMenuEntry *));
-        if (newEntries == NULL) {
-            CMenuEntry_Free(entry);
-            FREE(entry);
-            return ENOMEMORY;
-        }
-        self->capacity = newCapacity;
-        self->entries = newEntries;
-    }
-
-    self->entries[newNumEntries - 1] = entry;
-    self->numEntries = newNumEntries;
-
-    *ppEntry = entry;
-
-    return SUCCESS;
-}
-
-static void CMenuEntryGroup_Clear(CMenuEntryGroup *self) {
-    FREE(self->entries);
-    self->entries = NULL;
-    self->numEntries = 0;
-    self->capacity = 0;
-}
-
-static void CMenuEntryGroup_Free(CMenuEntryGroup *self) {
-    self->groupLabel = NULL;
-    CMenuEntryGroup_Clear(self);
-}
-
-struct CMenu {
-    uint32 numGroups;
-    CMenuEntryGroup **groups;
-    void *userData;
-    CMenu *backMenu;
-    void (*backHandler)(CMenuManager *manager, CMenu *menu, void *userData);
-};
-
-static void CMenuManager_OpenMenu(CMenuManager *self, CMenu *menu);
-
-static void CMenu_DefaultBackHandler(CMenuManager *manager, CMenu *menu, void *userData) {
-    if (menu->backMenu) CMenuManager_OpenMenu(manager, menu->backMenu);
-}
-
-static void CMenu_Init(CMenu *self) {
-    self->numGroups = 0;
-    self->groups = NULL;
-    self->userData = NULL;
-    self->backMenu = NULL;
-    self->backHandler = CMenu_DefaultBackHandler;
-}
-
-static int CMenu_AddNewGroup(CMenu *self, CMenuEntryGroup **ppGroup) {
-    CMenuEntryGroup *group = MALLOC(sizeof(CMenuEntryGroup));
-    if (group == NULL) {
-        return ENOMEMORY;
-    }
-    CMenuEntryGroup_Init(group, self);
-
-    uint32 newNumGroups = self->numGroups + 1;
-    CMenuEntryGroup **newGroups = REALLOC(self->groups, newNumGroups * sizeof(CMenuEntryGroup *));
-    if (newGroups == NULL) {
-        CMenuEntryGroup_Free(group);
-        FREE(group);
-        return ENOMEMORY;
-    }
-    self->groups = newGroups;
-    self->groups[newNumGroups - 1] = group;
-    self->numGroups = newNumGroups;
-
-    *ppGroup = group;
-
-    return SUCCESS;
-}
-
-static void CMenu_Free(CMenu *self) {
-    for (uint32 i = 0; i < self->numGroups; i++) {
-        FREE(self->groups[i]);
-    }
-    FREE(self->groups);
-
-    self->groups = NULL;
-    self->numGroups = 0;
-    self->userData = NULL;
-}
-
-struct CMenuManager {
-    IShell *shell;
-    IDisplay *display;
-    int displayWidth, displayHeight;
-    CMenu *currentMenu;
-    CMenuEntry *currentMenuEntry;
-    int scrollOffset;
-};
-
-static int CMenuManager_Init(CMenuManager *self, IShell *shell) {
-    self->currentMenu = NULL;
-    self->currentMenuEntry = NULL;
-    self->shell = shell;
-    ISHELL_AddRef(self->shell);
-
-    AEEDeviceInfo devInfo;
-    devInfo.wStructSize = sizeof(devInfo);
-    ISHELL_GetDeviceInfo(shell, &devInfo);
-
-    self->displayWidth = devInfo.cxScreen;
-    self->displayHeight = devInfo.cyScreen;
-    self->scrollOffset = 0;
-    self->display = NULL;
-
-    return ISHELL_CreateInstance(self->shell, AEECLSID_DISPLAY, (void **) &self->display);
-}
-
-static void CMenuManager_Free(CMenuManager *self) {
-    self->currentMenuEntry = NULL;
-    self->currentMenu = NULL;
-    IDisplay_Release(self->display);
-    self->display = NULL;
-    ISHELL_Release(self->shell);
-    self->shell = NULL;
-}
-
-#define MENU_MANAGER_PADDING_X 2
-#define MENU_MANAGER_PADDING_Y 2
-#define MENU_MANAGER_TITLE_GAP 2
-
-static void CMenuManager_Render(CMenuManager *self) {
-    IDisplay *disp = self->display;
-
-    IDisplay_SetColor(disp, CLR_USER_BACKGROUND, RGB_BLACK);
-    IDisplay_SetColor(disp, CLR_USER_TEXT, RGB_WHITE);
-
-    IDisplay_FillRect(disp, NULL, RGB_BLACK);
-
-    if (!self->currentMenu) return;
-
-    int boldFontHeight = IDisplay_GetFontMetrics(disp, AEE_FONT_BOLD, NULL, NULL);
-    int fontHeight = IDisplay_GetFontMetrics(disp, AEE_FONT_NORMAL, NULL, NULL);
-    int y = -self->scrollOffset;
-    for (uint32 i = 0; i < self->currentMenu->numGroups; i++) {
-        CMenuEntryGroup *group = self->currentMenu->groups[i];
-        {
-            if (i != 0) {
-                y += MENU_MANAGER_TITLE_GAP;
-            }
-            int h = MENU_MANAGER_PADDING_Y * 2 + boldFontHeight;
-            AEERect rcText = {0, y, self->displayWidth, h};
-            if (y + h >= 0 && y < self->displayHeight) {
-                IDisplay_SetColor(disp, CLR_USER_BACKGROUND, 0x202020FF);
-                int w = IDisplay_MeasureText(disp, AEE_FONT_BOLD, group->groupLabel);
-                IDisplay_DrawText(disp, AEE_FONT_BOLD, group->groupLabel,
-                                  -1, (self->displayWidth - w) / 2, y + MENU_MANAGER_PADDING_Y,
-                                  &rcText,
-                                  IDF_RECT_FILL);
-            }
-            y += h + MENU_MANAGER_TITLE_GAP;
-        }
-        for (uint32 j = 0; j < group->numEntries; j++) {
-            CMenuEntry *entry = group->entries[j];
-            int h = MENU_MANAGER_PADDING_Y * 2 + fontHeight;
-            if (entry->iconLoaded && entry->icon) {
-                int hWithIcon = MENU_MANAGER_PADDING_Y * 2 + entry->iconInfo.cy;
-                if (hWithIcon > h) h = hWithIcon;
-            }
-            AEERect rcText = {0, y, self->displayWidth, h};
-            if (y + h >= 0 && y < self->displayHeight) {
-                int x = MENU_MANAGER_PADDING_X;
-                int iconX = x;
-                if (entry->iconLoaded && entry->icon) {
-                    x += entry->iconInfo.cx;
-                    x += MENU_MANAGER_PADDING_X;
-                }
-                if (entry == self->currentMenuEntry) {
-                    IDisplay_SetColor(disp, CLR_USER_BACKGROUND, 0xB5513FFF);
-                } else {
-                    IDisplay_SetColor(disp, CLR_USER_BACKGROUND, RGB_BLACK);
-                }
-                IDisplay_DrawText(disp, AEE_FONT_NORMAL, (const AECHAR *) entry->label,
-                                  -1, x, y + MENU_MANAGER_PADDING_Y, &rcText,
-                                  IDF_RECT_FILL);
-
-                if (entry->iconLoaded && entry->icon) {
-                    IImage_SetParm(entry->icon, IPARM_ROP, AEE_RO_TRANSPARENT, 0);
-                    IImage_Draw(entry->icon, iconX, y + MENU_MANAGER_PADDING_Y);
-                }
-            }
-
-            y += h;
-        }
-    }
-    IDisplay_Update(disp);
-}
-
-static void CMenuManager_OpenMenu(CMenuManager *self, CMenu *menu) {
-    self->currentMenuEntry = NULL;
-    self->currentMenu = menu;
-    self->scrollOffset = 0;
-
-    if (menu->numGroups > 0) {
-        if (menu->groups[0]->numEntries > 0) {
-            self->currentMenuEntry = menu->groups[0]->entries[0];
-        }
-    }
-
-    CMenuManager_Render(self);
-}
-
-static void CMenuManager_FixScroll(CMenuManager *self) {
-    IDisplay *disp = self->display;
-
-    if (!self->currentMenu) return;
-
-    int boldFontHeight = IDisplay_GetFontMetrics(disp, AEE_FONT_BOLD, NULL, NULL);
-    int fontHeight = IDisplay_GetFontMetrics(disp, AEE_FONT_NORMAL, NULL, NULL);
-    int y = 0;
-    for (uint32 i = 0; i < self->currentMenu->numGroups; i++) {
-        CMenuEntryGroup *group = self->currentMenu->groups[i];
-        {
-            if (i != 0) {
-                y += MENU_MANAGER_TITLE_GAP;
-            }
-            AEERect rcText = {0, y, self->displayWidth, MENU_MANAGER_PADDING_Y * 2 + boldFontHeight};
-            y += rcText.dy + MENU_MANAGER_TITLE_GAP;
-        }
-        for (uint32 j = 0; j < group->numEntries; j++) {
-            CMenuEntry *entry = group->entries[j];
-            int h = MENU_MANAGER_PADDING_Y * 2 + fontHeight;
-            if (entry->iconLoaded && entry->icon) {
-                int hWithIcon = MENU_MANAGER_PADDING_Y * 2 + entry->iconInfo.cy;
-                if (hWithIcon > h) h = hWithIcon;
-            }
-            if (entry == self->currentMenuEntry) {
-                if (y < self->scrollOffset) {
-                    self->scrollOffset = y;
-                } else if (y + h - self->displayHeight >= self->scrollOffset) {
-                    self->scrollOffset = y + h - self->displayHeight;
-                }
-                return;
-            }
-            y += h;
-        }
-    }
-}
-
-static boolean
-CMenuManager_HandleEvent(CMenuManager *self, AEEEvent eCode, uint16 wParam, uint32 dwParam) {
-    if (eCode == EVT_KEY) {
-        if (wParam == AVK_DOWN) {
-            boolean nextEntryIsNeeded = FALSE;
-            for (uint32 i = 0; i < self->currentMenu->numGroups; i++) {
-                CMenuEntryGroup *group = self->currentMenu->groups[i];
-                for (uint32 j = 0; j < group->numEntries; j++) {
-                    CMenuEntry *entry = group->entries[j];
-                    if (nextEntryIsNeeded) {
-                        self->currentMenuEntry = entry;
-                        CMenuManager_FixScroll(self);
-                        CMenuManager_Render(self);
-                        return TRUE;
-                    }
-                    if (entry == self->currentMenuEntry) nextEntryIsNeeded = TRUE;
-                }
-            }
-            return TRUE;
-        } else if (wParam == AVK_UP) {
-            CMenuEntry *lastEntry = NULL;
-            for (uint32 i = 0; i < self->currentMenu->numGroups; i++) {
-                CMenuEntryGroup *group = self->currentMenu->groups[i];
-                for (uint32 j = 0; j < group->numEntries; j++) {
-                    CMenuEntry *entry = group->entries[j];
-                    if (entry == self->currentMenuEntry) {
-                        if (lastEntry) {
-                            self->currentMenuEntry = lastEntry;
-                            CMenuManager_FixScroll(self);
-                            CMenuManager_Render(self);
-                        } else {
-                            self->scrollOffset = 0;
-                            CMenuManager_Render(self);
-                        }
-                        return TRUE;
-                    }
-                    lastEntry = entry;
-                }
-            }
-            return TRUE;
-        } else if (wParam == AVK_SELECT) {
-            if (self->currentMenuEntry && self->currentMenuEntry->callback) {
-                self->currentMenuEntry->callback(self->currentMenuEntry,
-                                                 self->currentMenuEntry->userData);
-            }
-            return TRUE;
-        } else if (wParam == AVK_SOFT1) {
-            if (self->currentMenuEntry) {
-                if (self->currentMenuEntry->submenuCallback) {
-                    CMenu *menu = self->currentMenuEntry->submenuCallback(self->currentMenuEntry,
-                                                                          self->currentMenuEntry->userData);
-                    if (menu) {
-                        CMenuManager_OpenMenu(self, menu);
-                    }
-                } else if (self->currentMenuEntry->callback) {
-                    self->currentMenuEntry->callback(self->currentMenuEntry,
-                                                     self->currentMenuEntry->userData);
-                }
-            }
-            return TRUE;
-        } else if (wParam == AVK_SOFT2 || wParam == AVK_CLR) {
-            if (self->currentMenu && self->currentMenu->backHandler) {
-                self->currentMenu->backHandler(self, self->currentMenu, self->currentMenu->userData);
-            }
-            return TRUE;
-        }
-    }
-    return FALSE;
-}
+#include "Menu.h"
 
 typedef struct {
     AEEApplet applet;
     CMenuManager menuManager;
     CMenu mainMenu;
     CMenu appActionMenu;
+    CMenu systemInformationMenu;
+    CMenu fileBrowserMenu;
+    CMenu errorMessageMenu;
     CMenuEntryGroup *applicationsGroup;
+    CMenuEntryGroup *ramStatusGroup;
+    CMenuEntryGroup *fileBrowserListGroup;
+    CMenuEntryGroup *errorMessageGroup;
     boolean showHiddenApps;
+    char fileBrowserCurrentDirectory[AEE_MAX_FILE_NAME];
 } CAppUIApp;
 
 typedef struct {
@@ -461,9 +28,16 @@ typedef struct {
     AEECLSID classID;
 } AppStartupInfo;
 
+static void ShowErrorMessage(CAppUIApp *app, const AECHAR *message);
+
 static void StartupApp(CMenuEntry *entry, void *info_) {
     AppStartupInfo *info = (AppStartupInfo *) info_;
-    ISHELL_StartApplet(info->app->applet.m_pIShell, info->classID);
+    int status = ISHELL_StartApplet(info->app->applet.m_pIShell, info->classID);
+    if (SUCCESS != status) {
+        AECHAR errorMessage[64];
+        WSPRINTF(errorMessage, 64, (const AECHAR *) u"Cannot start applet (%d)", status);
+        ShowErrorMessage(info->app, errorMessage);
+    }
 }
 
 static void AppUI_FreeAppData(CAppUIApp *app);
@@ -480,6 +54,162 @@ static void ShowHiddenAppsEntryCallback(CMenuEntry *entry, void *app_) {
     AppUI_ReloadAppList(app);
     CMenuManager_FixScroll(&app->menuManager);
     CMenuManager_Render(&app->menuManager);
+}
+
+static void ShowSystemInformationEntryCallback(CMenuEntry *entry, void *app_) {
+    CAppUIApp *app = (CAppUIApp *) app_;
+
+    CMenuEntryGroup_Clear(app->ramStatusGroup);
+
+    AECHAR strRamUsed[32];
+    AECHAR strRamTotal[32];
+
+    IHeap *heap = NULL;
+    if (SUCCESS == ISHELL_CreateInstance(app->applet.m_pIShell, AEECLSID_HEAP, (void **) &heap)) {
+        WSPRINTF(strRamUsed, sizeof(strRamUsed), (const AECHAR *) u"RAM Used: %dk",
+                 IHEAP_GetMemStats(heap) / 1024);
+        IHEAP_Release(heap);
+    } else {
+        WSTRCPY(strRamUsed, (const AECHAR *) u"RAM Used: unknown");
+    }
+
+    AEEDeviceInfo deviceInfo;
+    deviceInfo.wStructSize = sizeof(deviceInfo);
+    ISHELL_GetDeviceInfo(app->applet.m_pIShell, &deviceInfo);
+
+    WSPRINTF(strRamTotal, sizeof(strRamTotal), (const AECHAR *) u"RAM Total: %dk",
+             deviceInfo.dwRAM / 1024);
+
+    CMenuEntry *newEntry = NULL;
+    CMenuEntryGroup_AddNewEntry(app->ramStatusGroup, strRamUsed, &newEntry);
+    CMenuEntryGroup_AddNewEntry(app->ramStatusGroup, strRamTotal, &newEntry);
+    CMenuManager_OpenMenu(&app->menuManager, &app->systemInformationMenu);
+}
+
+struct FileEntryData {
+    CAppUIApp *app;
+    FileInfo info;
+};
+
+static void ShowFileBrowserDirectory(CAppUIApp *app, const char *directory);
+
+static void SelectFileBrowserListEntry(CMenuEntry *entry, void *data_) {
+    struct FileEntryData *data = (struct FileEntryData *) data_;
+    if (data->info.attrib & AEE_FA_DIR) {
+        ShowFileBrowserDirectory(data->app, data->info.szName);
+    }
+}
+
+static void ReleaseFileBrowserListEntry(CMenuEntry *entry, void *data) {
+    FREE(data);
+}
+
+static void AddFileBrowserListEntryEx(CAppUIApp *app, CMenuEntryGroup *group, const AECHAR *name, FileInfo *info) {
+    CMenuEntry *fileEntry = NULL;
+    if (SUCCESS == CMenuEntryGroup_AddNewEntry(group, name, &fileEntry)) {
+        struct FileEntryData *data = MALLOC(sizeof(struct FileEntryData));
+        data->app = app;
+        data->info = *info;
+        fileEntry->userData = data;
+        fileEntry->releaseCallback = ReleaseFileBrowserListEntry;
+        fileEntry->callback = SelectFileBrowserListEntry;
+    }
+}
+
+static void AddFileBrowserListEntry(CAppUIApp *app, CMenuEntryGroup *group, FileInfo *info) {
+    const char *aName = STRRCHR(info->szName, '/');
+    if (!aName) {
+        aName = info->szName;
+    } else {
+        aName++;
+    }
+    AECHAR name[sizeof(info->szName)];
+    STREXPAND((const byte *) aName, STRLEN(aName) + 1, name, sizeof(name));
+    AddFileBrowserListEntryEx(app, group, name, info);
+}
+
+static boolean GetParentDirectoryInfo(const char *directory, FileInfo *info) {
+    info->attrib = AEE_FA_DIR;
+    const char *pLastSlash = STRRCHR(directory, '/');
+    if (!pLastSlash || STRCMP(directory, "fs:/") == 0) {
+        STRCPY(info->szName, "fs:/");
+        return FALSE;
+    } else {
+        STRNCPY(info->szName, directory, pLastSlash - directory);
+        info->szName[pLastSlash - directory] = 0;
+        if (STRCMP(info->szName, "fs:") == 0) {
+            STRCPY(info->szName, "fs:/");
+            return TRUE;
+        }
+    }
+    info->dwSize = 0;
+    info->dwCreationDate = 0;
+    return TRUE;
+}
+
+static void ShowFileBrowserDirectory(CAppUIApp *app, const char *directory) {
+    CMenuEntryGroup_Clear(app->fileBrowserListGroup);
+
+    STRCPY(app->fileBrowserCurrentDirectory, directory);
+
+    FileInfo parentInfo;
+    if (GetParentDirectoryInfo(directory, &parentInfo)) {
+        AddFileBrowserListEntryEx(app, app->fileBrowserListGroup, (const AECHAR *) u"..",
+                                  &parentInfo);
+    }
+
+    IFileMgr *fm = NULL;
+    if (SUCCESS ==
+        ISHELL_CreateInstance(app->applet.m_pIShell, AEECLSID_FILEMGR, (void **) &fm)) {
+        if (SUCCESS == IFILEMGR_EnumInit(fm, directory, TRUE)) {
+            FileInfo info;
+            while (IFILEMGR_EnumNext(fm, &info)) {
+                AddFileBrowserListEntry(app, app->fileBrowserListGroup, &info);
+            }
+        }
+        if (SUCCESS == IFILEMGR_EnumInit(fm, directory, FALSE)) {
+            FileInfo info;
+            while (IFILEMGR_EnumNext(fm, &info)) {
+                AddFileBrowserListEntry(app, app->fileBrowserListGroup, &info);
+            }
+        }
+    }
+
+    CMenuManager_OpenMenu(&app->menuManager, &app->fileBrowserMenu);
+}
+
+static void ErrorMessageEntryCallback(CMenuEntry *entry, void *app_) {
+    CAppUIApp *app = (CAppUIApp *) app_;
+
+    CMenu *menu = entry->parent->parent;
+    if (menu->backHandler) menu->backHandler(&app->menuManager, menu, menu->userData);
+}
+
+static void ShowErrorMessage(CAppUIApp *app, const AECHAR *message) {
+    CMenuEntryGroup_Clear(app->errorMessageGroup);
+
+    CMenuEntry *errorEntry = NULL;
+    if (SUCCESS == CMenuEntryGroup_AddNewEntry(app->errorMessageGroup, message, &errorEntry)) {
+        errorEntry->userData = app;
+        errorEntry->callback = ErrorMessageEntryCallback;
+    }
+
+    CMenuManager_OpenMenu(&app->menuManager, &app->errorMessageMenu);
+}
+
+static void ShowFileBrowserEntryCallback(CMenuEntry *entry, void *app_) {
+    CAppUIApp *app = (CAppUIApp *) app_;
+    ShowFileBrowserDirectory(app, "fs:/");
+}
+
+static void FileBrowserBackHandler(CMenuManager *manager, CMenu *menu, void *userData) {
+    CAppUIApp *app = (CAppUIApp *) userData;
+    FileInfo info;
+    if (GetParentDirectoryInfo(app->fileBrowserCurrentDirectory, &info)) {
+        ShowFileBrowserDirectory(app, info.szName);
+    } else {
+        CMenuManager_OpenMenu(&app->menuManager, &app->mainMenu);
+    }
 }
 
 static void LaunchAppEntryCallback(CMenuEntry *entry, void *app_) {
@@ -676,33 +406,98 @@ static void BackupAppEntryCallback(CMenuEntry *entry, void *app_) {
     CMenuManager_OpenMenu(&app->menuManager, &app->mainMenu);
 }
 
+#ifdef AEE_STATIC
+static void ReloadModulesEntryCallback(CMenuEntry *entry, void *app_) {
+    CAppUIApp *app = (CAppUIApp *) app_;
+
+    extern int AEE_LoadModuleList();
+
+    AEE_LoadModuleList();
+    IAppletCtl *appletCtl = NULL;
+    if (SUCCESS == ISHELL_CreateInstance(app->applet.m_pIShell, AEECLSID_APPLETCTL, (void **) &appletCtl)) {
+        int appletListSize = 0;
+        int status = IAPPLETCTL_GetRunningList(appletCtl, NULL, &appletListSize);
+        if (status == SUCCESS || status == EBUFFERTOOSMALL) {
+            uint32 *appletIDs = (uint32 *) MALLOC(appletListSize);
+            status = IAPPLETCTL_GetRunningList(appletCtl, appletIDs, &appletListSize);
+            if (status == SUCCESS) {
+                for (uint32 i = 0; i < appletListSize / sizeof(uint32); i++) {
+                    DBGPRINTF("sending reload event to applet %08x", appletIDs[i]);
+                    ISHELL_SendEvent(app->applet.m_pIShell, appletIDs[i], EVT_MOD_LIST_CHANGED, 0, 0);
+                }
+            }
+        }
+        IAPPLETCTL_Release(appletCtl);
+    }
+    ISHELL_Notify(app->applet.m_pIShell, AEECLSID_SHELL, NMASK_SHELL_MOD_LIST_CHANGED, 0);
+}
+#endif
+
 static void AppUI_MainBackHandler(CMenuManager *manager, CMenu *menu, void *userData) {
-    CAppUIApp *app = (CAppUIApp *)userData;
+    CAppUIApp *app = (CAppUIApp *) userData;
     ISHELL_CloseApplet(app->applet.m_pIShell, FALSE);
 }
 
 static boolean AppUI_InitAppData(CAppUIApp *app) {
     /* try */ {
         if (SUCCESS != CMenuManager_Init(&app->menuManager, app->applet.m_pIShell)) goto onError;
-        CMenu_Init(&app->mainMenu);
-        app->mainMenu.backHandler = AppUI_MainBackHandler;
-        app->mainMenu.userData = app;
 
-        if (SUCCESS != CMenu_AddNewGroup(&app->mainMenu, &app->applicationsGroup)) goto onError;
-        app->applicationsGroup->groupLabel = (const AECHAR *) u"Applications";
+        {
+            CMenu_Init(&app->mainMenu);
+            app->mainMenu.backHandler = AppUI_MainBackHandler;
+            app->mainMenu.userData = app;
 
-        CMenuEntryGroup *optionsGroup;
-        if (SUCCESS != CMenu_AddNewGroup(&app->mainMenu, &optionsGroup)) goto onError;
-        optionsGroup->groupLabel = (const AECHAR *) u"Options";
+            if (SUCCESS != CMenu_AddNewGroup(&app->mainMenu, &app->applicationsGroup)) goto onError;
+            app->applicationsGroup->groupLabel = (const AECHAR *) u"Applications";
 
-        CMenuEntry *showHiddenAppsEntry = NULL;
-        if (SUCCESS != CMenuEntryGroup_AddNewEntry(optionsGroup,
-                                                   (const AECHAR *) u"Show Hidden Apps: off",
-                                                   &showHiddenAppsEntry))
-            goto onError;
+            CMenuEntryGroup *optionsGroup;
+            if (SUCCESS != CMenu_AddNewGroup(&app->mainMenu, &optionsGroup)) goto onError;
+            optionsGroup->groupLabel = (const AECHAR *) u"Options";
 
-        showHiddenAppsEntry->callback = ShowHiddenAppsEntryCallback;
-        showHiddenAppsEntry->userData = app;
+#if 0
+            CMenuEntry *testEntry = NULL;
+            if (SUCCESS != CMenuEntryGroup_AddNewEntry(optionsGroup, NULL, &testEntry)) goto onError;
+            CMenuEntry_SetTextInput(testEntry, app->applet.m_pIShell, NULL);
+#endif
+
+            CMenuEntry *showHiddenAppsEntry = NULL;
+            if (SUCCESS != CMenuEntryGroup_AddNewEntry(optionsGroup,
+                                                       (const AECHAR *) u"Show Hidden Apps: off",
+                                                       &showHiddenAppsEntry))
+                goto onError;
+
+            showHiddenAppsEntry->callback = ShowHiddenAppsEntryCallback;
+            showHiddenAppsEntry->userData = app;
+
+#ifdef AEE_STATIC
+            CMenuEntry *reloadModules = NULL;
+            if (SUCCESS != CMenuEntryGroup_AddNewEntry(optionsGroup,
+                                                       (const AECHAR *) u"Reload Module List",
+                                                       &reloadModules))
+                goto onError;
+
+            reloadModules->callback = ReloadModulesEntryCallback;
+            reloadModules->userData = app;
+#endif
+
+            CMenuEntry *fileBrowserEntry = NULL;
+            if (SUCCESS != CMenuEntryGroup_AddNewEntry(optionsGroup,
+                                                       (const AECHAR *) u"File Manager...",
+                                                       &fileBrowserEntry))
+                goto onError;
+
+            fileBrowserEntry->callback = ShowFileBrowserEntryCallback;
+            fileBrowserEntry->userData = app;
+
+            CMenuEntry *systemInfoEntry = NULL;
+            if (SUCCESS != CMenuEntryGroup_AddNewEntry(optionsGroup,
+                                                       (const AECHAR *) u"System Information...",
+                                                       &systemInfoEntry))
+                goto onError;
+
+            systemInfoEntry->callback = ShowSystemInformationEntryCallback;
+            systemInfoEntry->userData = app;
+        }
 
         {
             CMenu_Init(&app->appActionMenu);
@@ -732,6 +527,49 @@ static boolean AppUI_InitAppData(CAppUIApp *app) {
             app->appActionMenu.backMenu = &app->mainMenu;
         }
 
+        {
+            CMenu_Init(&app->systemInformationMenu);
+
+            CMenuEntryGroup *brewVersionGroup;
+            if (SUCCESS != CMenu_AddNewGroup(&app->systemInformationMenu, &brewVersionGroup))
+                goto onError;
+            brewVersionGroup->groupLabel = (const AECHAR *) u"BREW Version";
+
+            AECHAR versionInfo[32];
+            GETAEEVERSION((byte *) versionInfo, sizeof(versionInfo), GAV_MSM | GAV_UPDATE);
+
+            CMenuEntry *brewVersionEntry = NULL;
+            CMenuEntryGroup_AddNewEntry(brewVersionGroup, versionInfo, &brewVersionEntry);
+
+            if (SUCCESS != CMenu_AddNewGroup(&app->systemInformationMenu, &app->ramStatusGroup))
+                goto onError;
+            app->ramStatusGroup->groupLabel = (const AECHAR *) u"RAM Usage";
+
+            app->systemInformationMenu.backMenu = &app->mainMenu;
+        }
+
+        {
+            CMenu_Init(&app->fileBrowserMenu);
+
+            if (SUCCESS != CMenu_AddNewGroup(&app->fileBrowserMenu, &app->fileBrowserListGroup))
+                goto onError;
+            app->fileBrowserListGroup->groupLabel = (const AECHAR *) u"Files";
+
+            app->fileBrowserMenu.backHandler = FileBrowserBackHandler;
+            app->fileBrowserMenu.userData = app;
+        }
+
+        {
+            CMenu_Init(&app->errorMessageMenu);
+
+            if (SUCCESS != CMenu_AddNewGroup(&app->errorMessageMenu, &app->errorMessageGroup))
+                goto onError;
+            app->errorMessageGroup->groupLabel = (const AECHAR *) u"Error";
+
+            app->fileBrowserMenu.backHandler = FileBrowserBackHandler;
+            app->fileBrowserMenu.userData = app;
+        }
+
         return TRUE;
     }
     onError:
@@ -744,6 +582,9 @@ static void AppUI_FreeAppData(CAppUIApp *app) {
     CMenuManager_Free(&app->menuManager);
     CMenu_Free(&app->mainMenu);
     CMenu_Free(&app->appActionMenu);
+    CMenu_Free(&app->systemInformationMenu);
+    CMenu_Free(&app->fileBrowserMenu);
+    CMenu_Free(&app->errorMessageMenu);
 }
 
 static CMenu *ShowAppActions(CMenuEntry *entry, void *info_) {
@@ -811,8 +652,18 @@ static boolean AppUI_HandleEvent(CAppUIApp *app, AEEEvent eCode, uint16 wParam, 
         return TRUE;
     } else if (eCode == EVT_APP_STOP) {
         return TRUE;
-    } else if (eCode == EVT_KEY) {
-        return CMenuManager_HandleEvent(&app->menuManager, eCode, wParam, dwParam);
+    } else if (CMenuManager_HandleEvent(&app->menuManager, eCode, wParam, dwParam)) {
+        return TRUE;
+    } else if (eCode == EVT_MOD_LIST_CHANGED) {
+        AppUI_ReloadAppList(app);
+        CMenuManager_Render(&app->menuManager);
+        return TRUE;
+    } else if (eCode == EVT_NOTIFY) {
+        AEENotify *notify = (AEENotify *)dwParam;
+        if (notify->cls == AEECLSID_SHELL && (notify->dwMask & NMASK_SHELL_INIT)) {
+            ISHELL_StartApplet(app->applet.m_pIShell, app->applet.clsID);
+            notify->st = NSTAT_PROCESSED;
+        }
     }
 
     return FALSE;
