@@ -139,7 +139,7 @@ add_library(brewemu SHARED
 
         brehid/brehid.c
 
-        brekddi/brekddi.
+        brekddi/brekddi.c
         brekddi/brekddi_constants.h
         brekddi/brefont_jp.c
         brekddi/msx_kanji.h

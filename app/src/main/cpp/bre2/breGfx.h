@@ -6,7 +6,7 @@ extern "C" {
 
 struct ANativeWindow;
 
-void breGfxAcqCx();
+int breGfxAcqCx();
 void breGfxRelCx();
 void breGfxSwap();
 int breGfxIsInitialized();

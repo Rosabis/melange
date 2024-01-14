@@ -53,8 +53,8 @@ void breGfxInitSurface(ANativeWindow *win) {
     assert(gEglSurface);
 }
 
-void breGfxAcqCx() {
-    assert(eglMakeCurrent(gEglDpy, gEglSurface, gEglSurface, gEglCx));
+int breGfxAcqCx() {
+    return eglMakeCurrent(gEglDpy, gEglSurface, gEglSurface, gEglCx);
 }
 
 void breGfxRelCx() {

@@ -276,110 +276,116 @@ int breOemDpyUpdate() {
     int nativeWidth = ANativeWindow_getWidth(gNativeWindow);
     int nativeHeight = ANativeWindow_getHeight(gNativeWindow);
 
-    breGfxAcqCx();
+    if (breGfxAcqCx()) {
+        glViewport(0, 0, nativeWidth, nativeHeight);
 
-    glViewport(0, 0, nativeWidth, nativeHeight);
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
 
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
+        int displayWidth, displayHeight;
+        breGetConfigEntry(BRE_CFGE_DISP_WIDTH, &displayWidth);
+        breGetConfigEntry(BRE_CFGE_DISP_HEIGHT, &displayHeight);
 
-    int displayWidth, displayHeight;
-    breGetConfigEntry(BRE_CFGE_DISP_WIDTH, &displayWidth);
-    breGetConfigEntry(BRE_CFGE_DISP_HEIGHT, &displayHeight);
+        float xScalingRatio = (float) nativeWidth / (float) displayWidth;
+        float yScalingRatio = (float) nativeHeight / (float) displayHeight;
 
-    float xScalingRatio = (float) nativeWidth / (float) displayWidth;
-    float yScalingRatio = (float) nativeHeight / (float) displayHeight;
+        float scalingRatio = yScalingRatio;
+        if (xScalingRatio < yScalingRatio) {
+            scalingRatio = xScalingRatio;
+        }
 
-    float scalingRatio = yScalingRatio;
-    if(xScalingRatio < yScalingRatio) {
-        scalingRatio = xScalingRatio;
-    }
+        if (!pMe->texture) {
+            glGenTextures(1, &pMe->texture);
+            glBindTexture(GL_TEXTURE_2D, pMe->texture);
 
-    if(!pMe->texture) {
-        glGenTextures(1, &pMe->texture);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, displayWidth, displayHeight, 0, GL_RGB,
+                         GL_UNSIGNED_SHORT_5_6_5, NULL);
+
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
+
+        if (!pMe->vbo) {
+            glGenBuffers(1, &pMe->vbo);
+        }
+
+        glMatrixMode(GL_PROJECTION);
+        glLoadIdentity();
+        glOrthof(0.0f, nativeWidth, nativeHeight, 0.0f, -1.0f, 1.0f);
+
+        glMatrixMode(GL_MODELVIEW);
+        glLoadIdentity();
+
+        glEnable(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, pMe->texture);
 
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, displayWidth, displayHeight, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, NULL);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, displayWidth, displayHeight, 0, GL_RGB,
+                     GL_UNSIGNED_SHORT_5_6_5, pMe->framebuffer);
 
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    }
+        struct OEMDisplayDev_BufferDataStruct *bdata = MALLOC(
+                sizeof(struct OEMDisplayDev_BufferDataStruct) * 6);
+        bdata[0].x = 0.0f;
+        bdata[0].y = 0.0f;
+        bdata[0].u = 0.0f;
+        bdata[0].v = 0.0f;
 
-    if(!pMe->vbo) {
-        glGenBuffers(1, &pMe->vbo);
-    }
+        bdata[1].x = 0.0f;
+        bdata[1].y = ((float) displayHeight) * scalingRatio;
+        bdata[1].u = 0.0f;
+        bdata[1].v = 1.0f;
 
-    glMatrixMode(GL_PROJECTION);
-    glLoadIdentity();
-    glOrthof(0.0f, nativeWidth, nativeHeight, 0.0f, -1.0f, 1.0f);
+        bdata[2].x = ((float) displayWidth) * scalingRatio;
+        bdata[2].y = 0.0f;
+        bdata[2].u = 1.0f;
+        bdata[2].v = 0.0f;
 
-    glMatrixMode(GL_MODELVIEW);
-    glLoadIdentity();
+        bdata[3].x = ((float) displayWidth) * scalingRatio;
+        bdata[3].y = 0.0f;
+        bdata[3].u = 1.0f;
+        bdata[3].v = 0.0f;
 
-    glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, pMe->texture);
+        bdata[4].x = 0.0f;
+        bdata[4].y = ((float) displayHeight) * scalingRatio;
+        bdata[4].u = 0.0f;
+        bdata[4].v = 1.0f;
 
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, displayWidth, displayHeight, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, pMe->framebuffer);
+        bdata[5].x = ((float) displayWidth) * scalingRatio;
+        bdata[5].y = ((float) displayHeight) * scalingRatio;
+        bdata[5].u = 1.0f;
+        bdata[5].v = 1.0f;
 
-    struct OEMDisplayDev_BufferDataStruct *bdata = MALLOC(sizeof(struct OEMDisplayDev_BufferDataStruct) * 6);
-    bdata[0].x = 0.0f;
-    bdata[0].y = 0.0f;
-    bdata[0].u = 0.0f;
-    bdata[0].v = 0.0f;
+        glBindBuffer(GL_ARRAY_BUFFER, pMe->vbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(struct OEMDisplayDev_BufferDataStruct) * 6, bdata,
+                     GL_DYNAMIC_DRAW);
 
-    bdata[1].x = 0.0f;
-    bdata[1].y = ((float)displayHeight) * scalingRatio;
-    bdata[1].u = 0.0f;
-    bdata[1].v = 1.0f;
+        FREE(bdata);
 
-    bdata[2].x = ((float)displayWidth) * scalingRatio;
-    bdata[2].y = 0.0f;
-    bdata[2].u = 1.0f;
-    bdata[2].v = 0.0f;
+        glVertexPointer(2, GL_FLOAT, sizeof(struct OEMDisplayDev_BufferDataStruct),
+                        (const void *) offsetof(struct OEMDisplayDev_BufferDataStruct, x));
+        glTexCoordPointer(2, GL_FLOAT, sizeof(struct OEMDisplayDev_BufferDataStruct),
+                          (const void *) offsetof(struct OEMDisplayDev_BufferDataStruct, u));
+        glEnableClientState(GL_VERTEX_ARRAY);
+        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
 
-    bdata[3].x = ((float)displayWidth) * scalingRatio;
-    bdata[3].y = 0.0f;
-    bdata[3].u = 1.0f;
-    bdata[3].v = 0.0f;
+        glDrawArrays(GL_TRIANGLES, 0, 6);
 
-    bdata[4].x = 0.0f;
-    bdata[4].y = ((float)displayHeight) * scalingRatio;
-    bdata[4].u = 0.0f;
-    bdata[4].v = 1.0f;
-
-    bdata[5].x = ((float)displayWidth) * scalingRatio;
-    bdata[5].y = ((float)displayHeight) * scalingRatio;
-    bdata[5].u = 1.0f;
-    bdata[5].v = 1.0f;
-
-    glBindBuffer(GL_ARRAY_BUFFER, pMe->vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(struct OEMDisplayDev_BufferDataStruct) * 6, bdata, GL_DYNAMIC_DRAW);
-
-    FREE(bdata);
-
-    glVertexPointer(2, GL_FLOAT, sizeof(struct OEMDisplayDev_BufferDataStruct), (const void *) offsetof(struct OEMDisplayDev_BufferDataStruct, x));
-    glTexCoordPointer(2, GL_FLOAT, sizeof(struct OEMDisplayDev_BufferDataStruct), (const void *) offsetof(struct OEMDisplayDev_BufferDataStruct, u));
-    glEnableClientState(GL_VERTEX_ARRAY);
-    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-
-    glDrawArrays(GL_TRIANGLES, 0, 6);
-
-    int frames;
-    breGetConfigEntry(BRE_CFGE_DISP_FRAMES, &frames);
-    if(frames) {
-        uint32 time = GETUPTIMEMS();
-        uint32 gNextFrameDrawTime = gLastFrameDrawTime + (1000 / frames);
-        if (time < gNextFrameDrawTime) {
-            MSLEEP(gNextFrameDrawTime - time);
+        int frames;
+        breGetConfigEntry(BRE_CFGE_DISP_FRAMES, &frames);
+        if (frames) {
+            uint32 time = GETUPTIMEMS();
+            uint32 gNextFrameDrawTime = gLastFrameDrawTime + (1000 / frames);
+            if (time < gNextFrameDrawTime) {
+                MSLEEP(gNextFrameDrawTime - time);
+            }
+            gLastFrameDrawTime = GETUPTIMEMS();
         }
-        gLastFrameDrawTime = GETUPTIMEMS();
+
+        breGfxSwap();
+
+        breGfxRelCx();
     }
-
-    breGfxSwap();
-
-    breGfxRelCx();
 
     return SUCCESS;
 }

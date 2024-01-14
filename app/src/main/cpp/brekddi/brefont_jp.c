@@ -6,6 +6,21 @@
 
 #include "msx_kanji.h"
 
+struct CFontJPRenderContext {};
+
+#define AL_BDF_MALLOC(...) MALLOC((__VA_ARGS__) | ALLOC_NO_ZMEM)
+#define AL_BDF_REALLOC(pSrc, ...) REALLOC((pSrc), (__VA_ARGS__) | ALLOC_NO_ZMEM)
+#define AL_BDF_FREE FREE
+#define AL_BDF_CANVAS_TYPE struct CFontJPRenderContext *
+#define AL_BDF_COLOR_TYPE NativeColor
+
+static void CFontJP_BDFPutPixels(AL_BDF_CANVAS_TYPE canvas, int x, int y, AL_BDF_COLOR_TYPE color, uint8_t pattern);
+
+#define AL_BDF_PUT_PIXELS CFontJP_BDFPutPixels
+
+#define AL_BDF_IMPLEMENTATION
+#include "al_bdf.h"
+
 static uint32 CFontJP_AddRef(IFont *po);
 
 static uint32 CFontJP_Release(IFont *po);
@@ -141,6 +156,8 @@ static void CFontJP_LocateGlyph(AECHAR cha, int *xChar, int *yChar) {
     *xChar = (index % 32) * 16;
     *yChar = (index / 32) * 16;
 }
+
+static void CFontJP_BDFPutPixels(AL_BDF_CANVAS_TYPE canvas, int x, int y, AL_BDF_COLOR_TYPE color, uint8_t pattern) {}
 
 static int
 CFontJP_DrawText(IFont *pMe, IBitmap *pDst, int x, int y, const AECHAR *pcText, int nChars,

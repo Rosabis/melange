@@ -403,10 +403,12 @@ int OEMFS_GetFreeSpaceEx(const char *szPath, uint32 *pdwTotal, uint32 *pdwFree)
         }
 
         if(pdwTotal) {
-            if (qwTotal > (uint64)MAX_UINT32) {
-                *pdwTotal = MAX_UINT32;
-            }
-            else {
+            // we are using MAX_INT32 as a workaround
+            // for some quirky apps that interpret it
+            // as a singed value
+            if (qwTotal > (uint64)MAX_INT32) {
+                *pdwTotal = MAX_INT32;
+            } else {
                 *pdwTotal = info.f_bsize * info.f_blocks;
             }
         }
@@ -419,10 +421,12 @@ int OEMFS_GetFreeSpaceEx(const char *szPath, uint32 *pdwTotal, uint32 *pdwFree)
                 if(storageLimit != 0 && qwFree > storageLimit) {
                     qwFree = storageLimit;
                 }
-                if (qwFree > (uint64)MAX_UINT32) {
-                    *pdwFree =  MAX_UINT32;
-                }
-                else {
+                // we are using MAX_INT32 as a workaround
+                // for some quirky apps that interpret it
+                // as a singed value
+                if (qwFree > (uint64)MAX_INT32) {
+                    *pdwFree =  MAX_INT32;
+                } else {
                     *pdwFree =  info.f_bsize * info.f_bavail;
                 }
             }
