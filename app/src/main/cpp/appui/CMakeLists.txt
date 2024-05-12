@@ -4,8 +4,19 @@ project(AppUI)
 
 set(APPUI_SOURCES
         AppUI.c
+        AppUI.h
         Menu.c
         Menu.h
+        FileBrowser.c
+        FileBrowser.h
+        miniz/miniz.c
+        miniz/miniz.h
+        AppInst.c
+        AppInst.h
+        MZFileUtils.c
+        MZFileUtils.h
+        AppBkup.c
+        AppBkup.h
 )
 
 if (APPUI_BUILD_STATIC_MODULE)

@@ -100,7 +100,10 @@ extern AEEConstFile g26109_MIF;
 extern const AEEConstFile *  gpODMAppsConstFiles[];
 #endif
 
+extern AEEConstFile gFONTJP_BDF;
+
 static const AEEConstFile *  gpOEMConstFiles[] = {
+                                                            &gFONTJP_BDF,
                                                             &gAPPUI_MIF,
 #if   !defined(_AEEWIN)
 #if defined(FEATURE_APP_MANAGER)

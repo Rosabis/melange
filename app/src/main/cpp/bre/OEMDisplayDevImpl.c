@@ -53,12 +53,12 @@ const AEEStaticClass gOEMDisplayDevClasses[] = {
         // {AEECLSID_DISPLAYDEV2,     ASCF_UPGRADE, PL_SYSTEM,  0, OEMDisplayDev_New},
         // {AEECLSID_DISPLAYDEV3,     ASCF_UPGRADE, PL_SYSTEM,  0, OEMDisplayDev_New},
         // {AEECLSID_DISPLAYDEV4,     ASCF_UPGRADE, PL_SYSTEM,  0, OEMDisplayDev_New},
-        {AEECLSID_FONTSYSNORMAL,   ASCF_UPGRADE, 0,          0, OEMSysFont_New},
-        {AEECLSID_FONTSYSITALIC,   ASCF_UPGRADE, 0,          0, OEMSysFont_New},
-        {AEECLSID_FONTSYSLARGE,    ASCF_UPGRADE, 0,          0, OEMSysFont_New},
-        {AEECLSID_FONTSYSBOLD,     ASCF_UPGRADE, 0,          0, OEMSysFont_New},
-        {AEECLSID_FONTSYSBOLDITALIC,     ASCF_UPGRADE, 0,          0, OEMSysFont_New},
-        {AEECLSID_FONTSYSLARGEITALIC,     ASCF_UPGRADE, 0,          0, OEMSysFont_New},
+        {AEECLSID_FONTSYSNORMAL,   ASCF_UPGRADE, 0,          0, CFontJP_New},
+        {AEECLSID_FONTSYSITALIC,   ASCF_UPGRADE, 0,          0, CFontJP_New},
+        {AEECLSID_FONTSYSLARGE,    ASCF_UPGRADE, 0,          0, CFontJP_New},
+        {AEECLSID_FONTSYSBOLD,     ASCF_UPGRADE, 0,          0, CFontJP_New},
+        {AEECLSID_FONTSYSBOLDITALIC,     ASCF_UPGRADE, 0,          0, CFontJP_New},
+        {AEECLSID_FONTSYSLARGEITALIC,     ASCF_UPGRADE, 0,          0, CFontJP_New},
         {0, 0, 0, 0, NULL}
 };
 
@@ -207,25 +207,9 @@ extern int OEMBitmapDevChild_New(IShell * piShell, AEECLSID cls, void **ppif)
 }
 
 
-static int OEMSysFont_New(IShell * piShell, AEECLSID cls, void **ppif)
-{
-    switch (cls) {
-        case AEECLSID_FONTSYSNORMAL:
-            return ISHELL_CreateInstance(piShell, AEECLSID_FONT_BASIC11, (void **)ppif);
-        case AEECLSID_FONTSYSITALIC:
-            return ISHELL_CreateInstance(piShell, AEECLSID_FONT_BASIC11, (void **)ppif);
-        case AEECLSID_FONTSYSBOLD:
-            return ISHELL_CreateInstance(piShell, AEECLSID_FONT_BASIC11B, (void **)ppif);
-        case AEECLSID_FONTSYSLARGE:
-            return ISHELL_CreateInstance(piShell, AEECLSID_FONT_BASIC14, (void **)ppif);
-        case AEECLSID_FONTSYSBOLDITALIC:
-            return ISHELL_CreateInstance(piShell, AEECLSID_FONT_BASIC14, (void **)ppif);
-        case AEECLSID_FONTSYSLARGEITALIC:
-            return ISHELL_CreateInstance(piShell, AEECLSID_FONT_BASIC14, (void **)ppif);
-        default:
-            return ECLASSNOTSUPPORT;
-    }
-}
+#define AEECLSID_KDDI_FONT 0x010211AF
+#define AEECLSID_KDDI_FONT1 0x01029313
+#define AEECLSID_KDDI_FONT2 0x0101270E
 
 
 static uint32 OEMDisplayDev_AddRef(IDisplayDev *pMe)

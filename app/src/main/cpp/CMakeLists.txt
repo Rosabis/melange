@@ -142,7 +142,7 @@ add_library(brewemu SHARED
         brekddi/brekddi.c
         brekddi/brekddi_constants.h
         brekddi/brefont_jp.c
-        brekddi/msx_kanji.h
+        brekddi/fontjp_bin.c
 
         AEEAppGen.c
         AEEModGen.c
@@ -165,7 +165,6 @@ add_library(brewemu SHARED
         OEMDeviceNotifier.c
         OEMDisp.c
         OEMFlip.c
-        OEMFont.c
         OEMIMM.c
         OEMIMUI.c
         oemitextctl.c
@@ -204,18 +203,17 @@ add_library(brewemu SHARED
         OEMUSBHMSMIF_26108.c
         OEMUSBHMSMIF_26109.c
 
-        mmapi/MMPlayer.cpp
-        mmapi/MMPlayer.h
-        mmapi/MMStream.cpp
-        mmapi/MMStream.h
-        mmapi/MMCMXLoader.cpp
-        mmapi/MMCMXLoader.h
+        mediaengine/CMedia.c
+        mediaengine/CMedia.h
         )
 
 set(APPUI_BUILD_STATIC_MODULE ON)
 add_subdirectory(appui)
 
 target_link_libraries(brewemu PRIVATE AppUI)
+
+add_subdirectory(ktme)
+target_link_libraries(brewemu PRIVATE ktme)
 
 set_property(SOURCE bre/ARMLegacyABI.S PROPERTY LANGUAGE C)
 set_property(SOURCE bre2/breSetjmp.S PROPERTY LANGUAGE C)

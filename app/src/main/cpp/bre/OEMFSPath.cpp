@@ -16,6 +16,7 @@ typedef struct OEMFSGNPMap {
 } OEMFSGNPMap;
 
 static const OEMFSGNPMap gapmBrewToOEM[] = {
+        { AEEFS_CARD0_DIR, "sdc", TRUE },
         { AEEFS_RINGERS_DIR, "ringers", TRUE },
         { AEEFS_MOD_DIR, "mod", TRUE },
         { AEEFS_MIF_DIR, "mif", TRUE },

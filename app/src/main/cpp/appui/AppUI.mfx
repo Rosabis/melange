@@ -16,13 +16,13 @@
 </Strings>
 <Objects MimeType="image/png">
 	<Object Id="21" Name="IDI_OBJECT_21">
-		<File>big.png</File>
+		<File>D:\src\asprojects\BREWEmulator\app\src\main\cpp\appui\big.png</File>
 	</Object>
 	<Object Id="22" Name="IDI_OBJECT_22">
-		<File>small.png</File>
+		<File>D:\src\asprojects\BREWEmulator\app\src\main\cpp\appui\small.png</File>
 	</Object>
 	<Object Id="23" Name="IDI_OBJECT_23">
-		<File>big.png</File>
+		<File>D:\src\asprojects\BREWEmulator\app\src\main\cpp\appui\big.png</File>
 	</Object>
 </Objects>
 <BREWMif>
@@ -45,7 +45,9 @@
 		</Privileges>
 		<Exported/>
 		<MimeTypes/>
-		<Imported/>
+		<Imported>
+			<Class CLSID="0x0101414e"/>
+		</Imported>
 		<ACLs>
 			<ACL Type="fs"/>
 		</ACLs>

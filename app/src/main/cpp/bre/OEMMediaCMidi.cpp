@@ -5,13 +5,11 @@ extern "C" {
     #include <AEE_OEM.h>
 }
 
-#include "../mmapi/MMPlayer.h"
 #include <AEEISource.h>
 
 OBJECT(CMedia) {
     AEEVTBL(IMedia) *pvt;
     uint32 m_nRefs;
-    MMPlayer *m_player;
 };
 
 static uint32 CMedia_AddRef(IMedia *po) {
@@ -24,7 +22,6 @@ static uint32 CMedia_Release(IMedia *po) {
     CMedia *pMe = (CMedia *)po;
     if(pMe->m_nRefs) {
         if(--pMe->m_nRefs == 0) {
-            delete pMe->m_player;
             sys_free(po);
         }
     }
@@ -65,7 +62,7 @@ static int CMedia_SetMediaParm(IMedia *p, int nParamID, int32 p1, int32 p2) {
         if(data->clsData == MMD_FILE_NAME) {
             DBGPRINTF("CMedia_SetMediaParm mdata file %s", data->pData);
         } else if(data->clsData == MMD_BUFFER) {
-            cm->m_player->setMediaSource(data->pData, data->dwSize);
+            DBGPRINTF("CMedia_SetMediaParm mdata buffer");
             return SUCCESS;
         } else if(data->clsData == MMD_ISOURCE) {
             DBGPRINTF("CMedia_SetMediaParm mdata isource");
@@ -167,8 +164,6 @@ extern "C" int IMediaPMD_New(IShell *ps, AEECLSID ClsId, void **ppObj) {
             return ENOMEMORY;
         } else {
             pNew->m_nRefs = 1;
-            pNew->m_player = new MMPlayer;
-            pNew->m_player->setMediaFormat(MMPlayer::MMF_CMIDI);
 
             *ppObj = pNew;
             return AEE_SUCCESS;
@@ -193,8 +188,6 @@ extern "C" int IMediaBg_New(IShell *ps, AEECLSID ClsId, void **ppObj) {
         return ENOMEMORY;
     } else {
         pNew->m_nRefs = 1;
-        pNew->m_player = new MMPlayer;
-        pNew->m_player->setMediaFormat(MMPlayer::MMF_DETECT);
 
         *ppObj = pNew;
         return AEE_SUCCESS;

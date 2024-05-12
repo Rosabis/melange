@@ -723,6 +723,7 @@ int CGLES10_AlphaFuncx(IGLES10 *pMe, AEEGLenum func, AEEGLclampx ref) {
 }
 
 int CGLES10_BindTexture(IGLES10 *pMe, AEEGLenum target, AEEGLuint texture) {
+    // DBGPRINTF("CGLES10_BindTexture(%u, %u)", target, texture);
     glBindTexture(target, texture);
     return SUCCESS;
 }
@@ -833,6 +834,7 @@ int CGLES10_DepthRangex(IGLES10 *pMe, AEEGLclampx zNear, AEEGLclampx zFar) {
 }
 
 int CGLES10_Disable(IGLES10 *pMe, AEEGLenum cap) {
+    //DBGPRINTF("CGLES10_Disable(%u)", cap);
     glDisable(cap);
     return SUCCESS;
 }
@@ -843,17 +845,20 @@ int CGLES10_DisableClientState(IGLES10 *pMe, AEEGLenum array) {
 }
 
 int CGLES10_DrawArrays(IGLES10 *pMe, AEEGLenum mode, AEEGLint first, AEEGLsizei count) {
+    //DBGPRINTF("CGLES10_DrawArrays()");
     glDrawArrays(mode, first, count);
     return SUCCESS;
 }
 
 int CGLES10_DrawElements(IGLES10 *pMe, AEEGLenum mode, AEEGLsizei count, AEEGLenum type,
                          const AEEGLvoid *indices) {
+    //DBGPRINTF("CGLES10_DrawElements()");
     glDrawElements(mode, count, type, indices);
     return SUCCESS;
 }
 
 int CGLES10_Enable(IGLES10 *pMe, AEEGLenum cap) {
+    //DBGPRINTF("CGLES10_Enable(%d)", cap);
     glEnable(cap);
     return SUCCESS;
 }
@@ -897,6 +902,7 @@ CGLES10_Frustumx(IGLES10 *pMe, AEEGLfixed left, AEEGLfixed right, AEEGLfixed bot
 
 int CGLES10_GenTextures(IGLES10 *pMe, AEEGLsizei n, AEEGLuint *textures) {
     glGenTextures(n, textures);
+    DBGPRINTF("CGLES10_GenTextures()");
     return SUCCESS;
 }
 
@@ -1102,6 +1108,7 @@ int CGLES10_TexEnvxv(IGLES10 *pMe, AEEGLenum target, AEEGLenum pname, const AEEG
 int CGLES10_TexImage2D(IGLES10 *pMe, AEEGLenum target, AEEGLint level, AEEGLint internalformat,
                        AEEGLsizei width, AEEGLsizei height, AEEGLint border, AEEGLenum format,
                        AEEGLenum type, const AEEGLvoid *pixels) {
+    DBGPRINTF("CGLES10_TexImage2D(%u,%u,%u,%u,%u,%u,%u)", target, level, internalformat, width, height, format, type);
     glTexImage2D(target, level, internalformat, width, height, border, format, type, pixels);
     return SUCCESS;
 }
