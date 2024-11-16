@@ -1,0 +1,3 @@
+[submodule "app/src/main/cpp/appui"]
+	path = app/src/main/cpp/appui
+	url = https://github.com/usernameak/BREW_AppUI.git

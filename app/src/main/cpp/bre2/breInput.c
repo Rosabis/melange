@@ -4,6 +4,7 @@
 #include <AEEVCodes.h>
 #include <android/input.h>
 #include <AEE_OEMEvent.h>
+#include <jni.h>
 
 static AVKType translateKeycode(jint keyCode) {
     int avk = AVK_UNDEFINED;
