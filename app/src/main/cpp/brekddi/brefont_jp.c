@@ -454,6 +454,13 @@ static int
 CFontJP_GetInfo(IFont *pMe, AEEFontInfo *pInfo, int nSize) {
     CFont *self = (CFont *) pMe;
 
+    if (!self->m_fontBmp) {
+        int status = CFontJP_InitFont(self);
+        if (status != AEE_SUCCESS) {
+            return status;
+        }
+    }
+
     if (nSize != sizeof(AEEFontInfo))
         return EUNSUPPORTED;
 
@@ -469,6 +476,13 @@ static int
 CFontJP_MeasureText(IFont *pMe, const AECHAR *pcText, int nChars, int nMaxWidth, int *pnCharFits,
                     int *pnPixels) {
     CFont *self = (CFont *) pMe;
+
+    if (!self->m_fontBmp) {
+        int status = CFontJP_InitFont(self);
+        if (status != AEE_SUCCESS) {
+            return status;
+        }
+    }
 
     int x = 0;
     int charFits = INT_MIN;

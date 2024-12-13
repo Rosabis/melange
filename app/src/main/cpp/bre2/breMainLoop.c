@@ -21,6 +21,7 @@ static void *breMainLoop(void *unused) {
         return NULL;
     }
 
+    fcntl(gBreMainTimer, F_SETFL, fcntl(gBreMainTimer, F_GETFL) | O_NONBLOCK);
     fcntl(gBreMainDispatchPipe[0], F_SETFL, fcntl(gBreMainDispatchPipe[0], F_GETFL) | O_NONBLOCK);
 
     struct pollfd fds[2];
@@ -36,6 +37,9 @@ static void *breMainLoop(void *unused) {
 
     while(1) {
         if (poll(fds, 2, -1) < 0) break;
+
+        struct itimerspec its;
+        syscall(SYS_timerfd_gettime, gBreMainTimer, &its);
 
         if(fds[0].revents & POLLIN) {
             uint64_t buf;
@@ -75,7 +79,7 @@ void OEMOS_SetTimer(uint32 nMSecs) {
     struct itimerspec its;
     memset(&its, 0, sizeof(struct itimerspec));
     its.it_value.tv_sec = nMSecs / 1000;
-    its.it_value.tv_nsec = (nMSecs % 1000) * 1000000;
+    its.it_value.tv_nsec = (nMSecs % 1000L) * 1000000L;
 
     syscall(SYS_timerfd_settime, gBreMainTimer, 0, &its, NULL);
 }
