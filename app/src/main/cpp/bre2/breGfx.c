@@ -7,6 +7,7 @@
 #include <jni.h>
 #include <android/native_window_jni.h>
 #include <AEE_OEM.h>
+#include <android/log.h>
 #include "OEMDisplayDev.h"
 #include "breConfig.h"
 
@@ -26,15 +27,32 @@ static const EGLint gEglAttribs[] = {
 };
 
 void breGfxInitDisplay() {
-    gEglDpy = eglGetDisplay(NULL);
-    assert(gEglDpy != EGL_NO_DISPLAY);
-    assert(eglInitialize(gEglDpy, NULL, NULL));
+    __android_log_print(ANDROID_LOG_INFO, "BREWEmulator", "EGL Context Creation in progress");
 
-    assert(eglBindAPI(EGL_OPENGL_ES_API));
+    gEglDpy = eglGetDisplay(NULL);
+    if (!gEglDpy) {
+        __android_log_print(ANDROID_LOG_ERROR, "BREWEmulator", "Cannot acquire EGL display: %d", eglGetError());
+        return;
+    }
+    if (!eglInitialize(gEglDpy, NULL, NULL)) {
+        __android_log_print(ANDROID_LOG_ERROR, "BREWEmulator", "Cannot initialize EGL: %d", eglGetError());
+        return;
+    }
+
+    if (!eglBindAPI(EGL_OPENGL_ES_API)) {
+        __android_log_print(ANDROID_LOG_ERROR, "BREWEmulator", "Cannot eglBindAPI: %d", eglGetError());
+        return;
+    }
 
     EGLint numConfig;
-    assert(eglChooseConfig(gEglDpy, gEglAttribs, &gEglConfig, 1, &numConfig));
-    assert(numConfig > 0);
+    if (!eglChooseConfig(gEglDpy, gEglAttribs, &gEglConfig, 1, &numConfig)) {
+        __android_log_print(ANDROID_LOG_ERROR, "BREWEmulator", "Cannot eglChooseConfig: %d", eglGetError());
+        return;
+    }
+    if (numConfig <= 0) {
+        __android_log_print(ANDROID_LOG_ERROR, "BREWEmulator", "No available EGL configs");
+        return;
+    }
 
     EGLint cxAttribs[] = {
             0x3098, 1,
@@ -42,7 +60,9 @@ void breGfxInitDisplay() {
     };
 
     gEglCx = eglCreateContext(gEglDpy, gEglConfig, EGL_NO_CONTEXT, cxAttribs);
-    assert(gEglCx);
+    if (!gEglCx) {
+        __android_log_print(ANDROID_LOG_ERROR, "BREWEmulator", "EGL Context Creation failed %d", eglGetError());
+    }
 }
 
 void breGfxInitSurface(ANativeWindow *win) {
