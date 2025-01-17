@@ -100,15 +100,21 @@ Java_io_github_usernameak_brewemulator_MainActivity_dispatchKeyEvent(JNIEnv *env
     jclass keyEventClass = (*env)->FindClass(env, "android/view/KeyEvent");
     jmethodID getKeyCode = (*env)->GetMethodID(env, keyEventClass, "getKeyCode", "()I");
     jmethodID getAction = (*env)->GetMethodID(env, keyEventClass, "getAction", "()I");
+    jmethodID getRepeatCount = (*env)->GetMethodID(env, keyEventClass, "getRepeatCount", "()I");
 
     jint keyCode = (*env)->CallIntMethod(env, event, getKeyCode);
     jint action = (*env)->CallIntMethod(env, event, getAction);
+    jint repeatCount = (*env)->CallIntMethod(env, event, getRepeatCount);
 
     AVKType avk = translateKeycode(keyCode);
     if (avk != AVK_UNDEFINED) {
         if (action == AKEY_EVENT_ACTION_DOWN) {
-            AEE_Key(avk);
-            AEE_KeyPress(avk);
+            if (repeatCount == 0) {
+                AEE_KeyPress(avk);
+                AEE_Key(avk);
+            } else {
+                AEE_KeyRepeat(avk);
+            }
             return JNI_TRUE;
         } else if (action == AKEY_EVENT_ACTION_UP) {
             AEE_KeyRelease(avk);
